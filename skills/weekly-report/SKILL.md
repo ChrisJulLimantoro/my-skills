@@ -117,7 +117,7 @@ Run only these filtered searches:
 - **Created:** `is:pr author:${GITHUB_USER} created:${MON_DATE}..${END_DATE}`. Finds creation events and authored
   accomplishment candidates.
 - **Merged:** `is:pr involves:${GITHUB_USER} merged:${MON_DATE}..${END_DATE}`. Finds connected merge events,
-  including PRs now closed. Filter `author == GITHUB_USER` for `deployments`.
+  including PRs now closed. Authored merged PRs also feed release matching (see Releases).
 - **Reviewed:** `is:pr reviewed-by:${GITHUB_USER} updated:${MON_DATE}..${END_DATE}`. `updated` is only
   a candidate bound; validate review `submitted_at` exactly.
 - **Open involved:** `is:pr is:open involves:${GITHUB_USER} updated:${MON_DATE}..${END_DATE}`. Residual commit or
@@ -218,26 +218,50 @@ gh api --method GET --paginate "repos/${REPOSITORY}/pulls/${NUMBER}/comments" "$
 
 An account-authored conversation or inline review comment inside the exact window qualifies the
 PR. Do not store comment/review bodies, excerpts, IDs, or comment/review links. Store only an
-internal evidence flag and PR identity. If monitoring is needed, render only
-`**PR Monitoring:** Review/comment activity detected; inspect [<REPO>#<number>](<url>)`.
+internal evidence flag and PR identity; it only qualifies the PR and is never rendered.
 
-Deployments are authored PRs whose hydrated `merged_at` is inside the exact UTC window. Summarize selected
-authored PRs into `github_accomplishments`, the existing **Accomplishments** section:
+Summarize selected authored PRs into `github_accomplishments`, the existing **Accomplishments**
+section. Each accomplishment is the PR title line plus exactly **one** description sub-bullet —
+no Key Details block, no extra sub-bullets:
 
 ```
 * <pr title> [<REPO>#<num>](<url>)
-    * **Description:** <one-line what/why>
-    * **Status:** <Done | In Review | Merged | ...>
-    * **Key Changes Implemented:**
-        * <bullet>
-    * **PR Monitoring:** <Review/comment activity detected; inspect PR; or None>
+    * <one-line description of the problem solved and the change, about 25 words or fewer>
 ```
 
-Keep `deployments` and `prs_reviewed` as existing indented bullet-list subsections. Add
-qualifying commit/comment-only PRs as one-line title and PR-link items under existing
-Accomplishments section. Do not add report sections or template placeholders. Do not add review or
-comment details. Use `* None` when empty. Note search caps or API failures instead of treating them as
-no activity.
+Keep the PR title as-is. Lead the description with the outcome in plain language, naming the key
+function, flag, or file only when it adds meaning. Do not render Status, Description, Key Changes,
+Key Details, or PR Monitoring fields. Example:
+
+```
+* feat(pipeline-router-saas): accept PDFs encrypted with only an owner password [glair-vision-engineering#551](https://github.com/GDP-ADMIN/glair-vision-engineering/pull/551)
+    * Owner-password-only PDFs no longer fail as `FILE_ENCRYPTED`; new `requiresPassword()` check keeps `loadPdf()` strict.
+```
+
+Add qualifying commit/comment-only PRs as one-line title and PR-link items under the same
+Accomplishments section. Keep `prs_reviewed` as an existing indented bullet-list subsection. Do not
+add report sections or template placeholders. Do not add review or comment details. Use `* None`
+when empty. Note search caps or API failures instead of treating them as no activity.
+
+#### Releases
+
+`releases` lists **GitHub Releases** (not merged PRs) published inside the exact UTC window. GitHub
+has no release search, so check only repositories from the final active PR set. For each:
+
+```sh
+gh api --method GET "repos/${REPOSITORY}/releases" "${GH_API_HEADERS[@]}" -F per_page=30 \
+  --jq '.[] | select(.draft | not) | {tag_name, name, html_url, author: .author.login, published_at, prerelease, body}'
+```
+
+Keep a release when `published_at` is inside the window and either `author == GITHUB_USER` or its
+notes reference an account-authored merged PR (`#<num>`, the PR URL, or `@${GITHUB_USER}`). Use
+`body` only for that match; never render it. Render each release as one line:
+
+```text
+* <release name, or tag_name when name is empty> [<REPO>@<tag_name>](<html_url>)
+```
+
+Append ` (pre-release)` when `prerelease` is true. Use `* None` when no release qualifies.
 
 The shell is zsh. Quote query arguments and endpoint variables. Use a quoted read loop with an
 explicit delimiter or a zsh array for JSONL; never rely on word splitting of an unquoted variable.
@@ -270,8 +294,7 @@ explicit delimiter or a zsh array for JSONL; never rely on word splitting of an 
 
 ### 5. Ask the user for the manual sections (pause here)
 
-Gather these interactively. **Learning is NOT asked** — it stays the empty stub from the
-template.
+Gather these interactively. The Learning section is researched separately in step 5b.
 
 **AskUserQuestion allows at most 4 options per question.** A Mon–Fri checklist does not
 fit in one question — Friday silently disappears. Split the days across two questions.
@@ -297,20 +320,75 @@ fit in one question — Friday silently disappears. Split the days across two qu
   H2 = Jul–Dec of the current year). Asking it alongside OMTM invites the user to paste the
   same block into both. These are bugs reported against the author's own work — never
   derive them from an OMTM bug table (P0/P1/P2 do not map to Major/Minor); ask.
+- **Overtime** — ask (free text; "None" allowed) for each overtime day this week, one entry
+  per session: day, WIB start–end time, and reason (e.g. `Tue 19:00–22:30 hotfix deploy`).
+  Never infer overtime from Calendar or GitHub timestamps; ask. Re-ask for any entry missing
+  a time range or reason.
+    - Compute each session's duration (an end time earlier than the start crosses midnight
+      and counts into the next day) and sum all sessions into `overtime_total` as `Xh Ym`.
+    - Render `overtime_details` as one bullet per day, sessions ordered by start time:
+
+      ```
+      * **Tuesday, Jan 6th, 2026** (3h 30m)
+        * 7:00 PM – 10:30 PM: <reason>
+      ```
+
+    - If none, `overtime_total` = `0h` and `overtime_details` = `* None`.
 
 Format multi-item answers as markdown bullet lists; render selected WFO/OOO days as
 `* Monday, Jan 5th, 2026` lines (or "None").
+
+### 5b. Learning section — video of the week (pause here)
+
+Fill `{learning}` (the **Technology, Business, Communication, Leadership, Management &
+Marketing** section) from one YouTube video published in the **current calendar month**.
+
+1. **Find candidates.** List this month's uploads, with exact publish dates and view counts, from
+   channel RSS feeds: `https://www.youtube.com/feeds/videos.xml?channel_id=<UC...>`. Get the
+   channel ID from the `"externalId"` field of `https://www.youtube.com/@<handle>`. Good
+   starting channels: `a16z`, `DwarkeshPatel`, `lexfridman`, `aiDotEngineer`, `Fireship`,
+   `ThePrimeTimeagen`, `TheDiaryOfACEO`, `hubermanlab`, `TED`. Favor high view counts and broad
+   press coverage, which shows the video is trending. Skip videos used in earlier reports in
+   `OUTPUT_DIR`.
+2. **Pick three options, one of each type:** **AI**, **Code** (software engineering, agents,
+   developer tools), and **Psychological** (psychology, behavior, leadership).
+3. **Source every claim from that video.** The interesting fact and the quote must come from the
+   video itself. Prefer a published transcript (for example, AI Engineer talk pages link one);
+   fall back to press coverage that quotes the video, and say so. Confirm the video exists with
+   `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<ID>&format=json`.
+   Never invent or reword a quote. Do not install transcript tools.
+4. **Show the three options** in chat. For each, give the video link, channel, speaker, date, view
+   count, fact, quote, short summary, short take, and a one-line source-quality note. Ask the
+   user to choose one.
+5. **Render the chosen option as proper paragraphs** in plain, human language: warm and
+   conversational, like telling a colleague, not a press release. Keep Summary and My take to
+   **2 sentences each at most**. Write the take in the author's first-person voice, tied to the
+   week's work where it fits:
+
+   ```
+   **Video:** [<title>](<url>) — <speaker>, <channel>, published <D Mon YYYY>
+
+   **Interesting fact.** <1–2 sentences: a concrete, surprising fact or number from the video.>
+
+   **Quote.**
+
+   > "<exact quote>" — <speaker>
+
+   **Summary.** <at most 2 sentences on the video's main point.>
+
+   **My take.** <at most 2 sentences: what it means for the author's work.>
+   ```
 
 ### 6. Assemble and save
 
 - Fold internal `prs_involved` and `pr_comments` output into
   `github_accomplishments`; do not add placeholders or sections to the template.
 - Read `TEMPLATE`, then substitute every placeholder:
-  `{AUTHOR_NAME} {period} {issues} {github_accomplishments} {deployments} {prs_reviewed}`
+  `{AUTHOR_NAME} {period} {issues} {github_accomplishments} {releases} {prs_reviewed}`
   `{google_forms_filled} {meetings_and_activities} {wfo_days} {omtm}`
   `{major_bugs_current_month} {minor_bugs_current_month} {major_bugs_half_year}`
   `{minor_bugs_half_year} {current_month} {current_year} {half_year} {half_year_year}`
-  `{next_steps} {out_of_office_days}`.
+  `{next_steps} {learning} {out_of_office_days} {overtime_total} {overtime_details}`.
   (`current_month` = full month name; `half_year` = "H1"/"H2"; `half_year_year`/`current_year` = year.)
 - Write to `OUTPUT_DIR/Weekly_Report_<YYYY-MM-DD-mon>_to_<YYYY-MM-DD-fri>.md` (create
   `OUTPUT_DIR` if missing). Report the saved path.

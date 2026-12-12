@@ -8,9 +8,9 @@
 
 {github_accomplishments}
 
-#### **Deployment Released:**
+#### **New Release(s):**
 
-{deployments}
+{releases}
 
 #### **PR(s) Reviewed:**
 
@@ -48,11 +48,17 @@
 
 ## **Technology, Business, Communication, Leadership, Management & Marketing**
 
-*
+{learning}
 
 ## **Out of Office**
 
 {out_of_office_days}
+
+## **Overtime**
+
+**Total Overtime:** {overtime_total}
+
+{overtime_details}
 
 <p style="font-size: 0.8em; color: #888; font-style: italic;">
     All times are in WIB (UTC+07:00).<br>
